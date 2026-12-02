@@ -91,6 +91,7 @@ main{padding:16px 14px calc(var(--ph,170px) + 28px)}
 <input id="file" type="file" multiple accept="audio/*,video/mp4,.mp3,.mp4,.m4a,.m4v" hidden>
 <footer id="pl">
   <video id="media" playsinline hidden></video>
+  <audio id="audio"></audio>
   <span id="nt">Rien en lecture</span>
   <div class="seek"><span id="cur">0:00</span><input id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Position"><span id="dur">0:00</span></div>
   <div class="tr">
@@ -238,7 +239,7 @@ async function addTo(p){
 }
 
 /* ---------- Lecteur ---------- */
-const M=$("#media");let curId=null,seeking=false;
+const V=$("#media"),A=$("#audio");let M=A,curId=null,seeking=false;
 $("#prev").innerHTML=ico("prev");$("#next").innerHTML=ico("next");$("#pp").innerHTML=ico("play");
 async function play(ids,i,v){
   const t=tracks.find(x=>x.id===ids[i]);if(!t)return;
@@ -247,8 +248,10 @@ async function play(ids,i,v){
   if(!blob){toast("Fichier introuvable");return}
   if(curUrl)URL.revokeObjectURL(curUrl);
   curUrl=URL.createObjectURL(blob);
-  M.src=curUrl;M.defaultPlaybackRate=rate;M.playbackRate=rate;
-  M.hidden=!t.type.startsWith("video");
+  const vid=t.type.startsWith("video"),other=vid?A:V;
+  if(other.getAttribute("src")){other.pause();other.removeAttribute("src");other.load()}
+  M=vid?V:A;M.src=curUrl;M.defaultPlaybackRate=rate;M.playbackRate=rate;
+  V.hidden=!vid;
   $("#nt").textContent=t.name;
   try{await M.play()}catch(e){}
   try{if("mediaSession"in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.name,artist:"Ma musique"})}}catch(e){}
@@ -260,17 +263,20 @@ $("#next").onclick=()=>step(1);
 $("#prev").onclick=()=>{if(M.currentTime>3||ctx.i<=0){M.currentTime=0}else step(-1)};
 $("#back").onclick=()=>{M.currentTime=Math.max(0,M.currentTime-10)};
 $("#fwd").onclick=()=>{M.currentTime=Math.min(M.duration||0,M.currentTime+10)};
-M.onplay=()=>$("#pp").innerHTML=ico("pause");
-M.onpause=()=>$("#pp").innerHTML=ico("play");
-M.onended=()=>{if(ctx.i+1<ctx.ids.length)step(1);else $("#pp").innerHTML=ico("play")};
-M.onloadedmetadata=()=>{$("#seek").max=M.duration||0;$("#dur").textContent=fmt(M.duration)};
-M.ontimeupdate=()=>{if(!seeking)$("#seek").value=M.currentTime;$("#cur").textContent=fmt(M.currentTime)};
+const ps=x=>{try{navigator.mediaSession.playbackState=x}catch(e){}};
+[V,A].forEach(E=>{
+  E.onplay=()=>{if(E!==M)return;$("#pp").innerHTML=ico("pause");ps("playing")};
+  E.onpause=()=>{if(E!==M)return;$("#pp").innerHTML=ico("play");ps("paused")};
+  E.onended=()=>{if(E!==M)return;if(ctx.i+1<ctx.ids.length)step(1);else{$("#pp").innerHTML=ico("play");ps("paused")}};
+  E.onloadedmetadata=()=>{if(E!==M)return;$("#seek").max=E.duration||0;$("#dur").textContent=fmt(E.duration)};
+  E.ontimeupdate=()=>{if(E!==M)return;if(!seeking)$("#seek").value=E.currentTime;$("#cur").textContent=fmt(E.currentTime)};
+});
 const sk=$("#seek");
 sk.oninput=()=>{seeking=true;$("#cur").textContent=fmt(sk.value)};
 sk.onchange=()=>{M.currentTime=+sk.value;seeking=false};
 const spd=$("#spd");
 [0.5,1,1.5,2].forEach(r=>spd.append(h("button",{"aria-pressed":String(r===1),onclick:()=>{rate=r;M.defaultPlaybackRate=r;M.playbackRate=r;[...spd.children].forEach(b=>b.setAttribute("aria-pressed",String(b===event.currentTarget)))}},"×"+r)));
-try{const ms=navigator.mediaSession;if(ms){ms.setActionHandler("play",()=>M.play());ms.setActionHandler("pause",()=>M.pause());ms.setActionHandler("nexttrack",()=>step(1));ms.setActionHandler("previoustrack",()=>step(-1))}}catch(e){}
+try{const ms=navigator.mediaSession;if(ms){ms.setActionHandler("play",()=>M.play());ms.setActionHandler("pause",()=>M.pause());ms.setActionHandler("nexttrack",()=>step(1));ms.setActionHandler("previoustrack",()=>step(-1));ms.setActionHandler("seekbackward",()=>{M.currentTime=Math.max(0,M.currentTime-10)});ms.setActionHandler("seekforward",()=>{M.currentTime=Math.min(M.duration||0,M.currentTime+10)})}}catch(e){}
 new ResizeObserver(()=>document.documentElement.style.setProperty("--ph",$("#pl").offsetHeight+"px")).observe($("#pl"));
 
 /* ---------- Démarrage ---------- */
