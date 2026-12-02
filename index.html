@@ -56,6 +56,8 @@ li.cur .nm span:first-child{color:var(--accent);font-weight:600}
 .spd{display:flex;gap:6px}
 .spd button{border:1px solid var(--line);background:none;border-radius:999px;padding:4px 12px;font-size:14px;color:var(--mute)}
 .spd button[aria-pressed=true]{background:var(--accent);color:var(--ink);border-color:var(--accent);font-weight:600}
+#tv{padding:4px 14px;font-size:14px}
+#tv[hidden]{display:none}
 #ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px;z-index:10}
 #ov[hidden],#media[hidden]{display:none}
 #box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;width:100%;max-width:440px;max-height:85vh;display:flex;flex-direction:column;gap:14px}
@@ -102,6 +104,7 @@ main{padding:16px 14px calc(var(--ph,170px) + 28px)}
     <button class="ic" id="next" aria-label="Titre suivant"></button>
   </div>
   <div class="spd" id="spd"></div>
+  <button class="ghost" id="tv" hidden>Afficher la vidéo</button>
 </footer>
 <div id="ov" hidden><div id="box"></div></div>
 <div id="toast" hidden></div>
@@ -194,7 +197,7 @@ function render(){
   }
 }
 const playingId=()=>curId;
-const nameBtn=(t,fn)=>h("button",{class:"nm",onclick:fn},h("span",{},t.name),h("small",{},(t.type.startsWith("video")?"Vidéo":"Audio")+" · "+(t.size/1048576).toFixed(1)+" Mo"));
+const nameBtn=(t,fn)=>h("button",{class:"nm",onclick:fn},h("span",{},t.name),h("small",{},(t.type.startsWith("video")?"MP4":"Audio")+" · "+(t.size/1048576).toFixed(1)+" Mo"));
 
 /* ---------- Actions ---------- */
 async function renameTrack(t){
@@ -239,21 +242,22 @@ async function addTo(p){
 }
 
 /* ---------- Lecteur ---------- */
-const V=$("#media"),A=$("#audio");let M=A,curId=null,seeking=false;
+const V=$("#media"),A=$("#audio");let M=A,curId=null,seeking=false,showVideo=false;
 $("#prev").innerHTML=ico("prev");$("#next").innerHTML=ico("next");$("#pp").innerHTML=ico("play");
-async function play(ids,i,v){
+async function play(ids,i,v,start,hold){
   const t=tracks.find(x=>x.id===ids[i]);if(!t)return;
   ctx={ids:[...ids],i,view:v};curId=t.id;
   const blob=await rq("blobs","readonly",x=>x.objectStore("blobs").get(t.id));
   if(!blob){toast("Fichier introuvable");return}
   if(curUrl)URL.revokeObjectURL(curUrl);
   curUrl=URL.createObjectURL(blob);
-  const vid=t.type.startsWith("video"),other=vid?A:V;
+  const isV=t.type.startsWith("video"),vid=isV&&showVideo,other=vid?A:V;
   if(other.getAttribute("src")){other.pause();other.removeAttribute("src");other.load()}
   M=vid?V:A;M.src=curUrl;M.defaultPlaybackRate=rate;M.playbackRate=rate;
-  V.hidden=!vid;
+  V.hidden=!vid;if(start)M.currentTime=start;
+  const tv=$("#tv");tv.hidden=!isV;tv.textContent=showVideo?"Masquer la vidéo":"Afficher la vidéo";
   $("#nt").textContent=t.name;
-  try{await M.play()}catch(e){}
+  if(!hold){try{await M.play()}catch(e){}}
   try{if("mediaSession"in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:t.name,artist:"Ma musique"})}}catch(e){}
   render();
 }
@@ -271,6 +275,7 @@ const ps=x=>{try{navigator.mediaSession.playbackState=x}catch(e){}};
   E.onloadedmetadata=()=>{if(E!==M)return;$("#seek").max=E.duration||0;$("#dur").textContent=fmt(E.duration)};
   E.ontimeupdate=()=>{if(E!==M)return;if(!seeking)$("#seek").value=E.currentTime;$("#cur").textContent=fmt(E.currentTime)};
 });
+$("#tv").onclick=()=>{showVideo=!showVideo;if(ctx.i>=0)play(ctx.ids,ctx.i,ctx.view,M.currentTime,M.paused)};
 const sk=$("#seek");
 sk.oninput=()=>{seeking=true;$("#cur").textContent=fmt(sk.value)};
 sk.onchange=()=>{M.currentTime=+sk.value;seeking=false};
